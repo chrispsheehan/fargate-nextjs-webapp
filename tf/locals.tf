@@ -3,16 +3,69 @@ locals {
   az_count               = min(length(data.aws_availability_zones.azs.names), var.max_az)
   cloudwatch_log_name    = "/ecs/${local.formatted_name}"
   static_secret_ssm_name = "/${local.formatted_name}/static_secret"
-  container_definitions = templatefile("${path.module}/container_definitions.tpl", {
-    container_name         = var.project_name
-    image_uri              = data.aws_ecr_image.latest_image.image_uri
-    container_port         = var.container_port
-    cpu                    = var.cpu
-    memory                 = var.memory,
-    aws_region             = var.region,
-    api_key_ssm_param_name = var.api_key_ssm_param_name,
-    static_secret_ssm_arn  = aws_ssm_parameter.static_secret_ssm.arn
-    cloudwatch_log_name    = local.cloudwatch_log_name
-  })
+  container_definitions = jsonencode([
+    {
+      name   = var.project_name
+      image  = data.aws_ecr_image.latest_image.image_uri
+      cpu    = var.cpu
+      memory = var.memory
+      portMappings = [
+        {
+          name          = "${var.project_name}-${var.container_port}-tcp"
+          containerPort = var.container_port
+          hostPort      = var.container_port
+          protocol      = "tcp"
+          appProtocol   = "http"
+        }
+      ]
+      healthCheck = {
+        command = [
+          "CMD-SHELL",
+          "curl -I http://0.0.0.0:${var.container_port} || exit 1",
+        ]
+        interval    = 30
+        timeout     = 5
+        retries     = 3
+        startPeriod = 30
+      }
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          awslogs-group         = local.cloudwatch_log_name
+          awslogs-region        = var.region
+          awslogs-stream-prefix = "ecs"
+        }
+      }
+      essential = true
+      environment = [
+        {
+          name  = "NEXT_PUBLIC_WOODLAND_CREATURE"
+          value = "badger"
+        },
+        {
+          name  = "API_KEY_SSM_PARAM_NAME"
+          value = var.api_key_ssm_param_name
+        },
+        {
+          name  = "AWS_REGION"
+          value = var.region
+        },
+        {
+          name  = "HOSTNAME"
+          value = "0.0.0.0"
+        },
+      ]
+      secrets = [
+        {
+          name      = "STATIC_SECRET"
+          valueFrom = aws_ssm_parameter.static_secret_ssm.arn
+        }
+      ]
+      environmentFiles = []
+      mountPoints      = []
+      volumesFrom      = []
+      ulimits          = []
+    }
+  ])
 }
- 
+
