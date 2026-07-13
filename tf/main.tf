@@ -13,10 +13,16 @@ resource "aws_ecr_repository_policy" "this" {
   policy     = data.aws_iam_policy_document.allow_ecr_pull_policy.json
 }
 
+resource "docker_buildx_builder" "app" {
+  name   = "${var.project_name}-builder"
+  driver = "docker-container"
+}
+
 resource "docker_image" "app" {
   name         = "${aws_ecr_repository.this.repository_url}:${var.project_name}"
   keep_locally = false
   build {
+    builder    = docker_buildx_builder.app.name
     context    = ".."
     dockerfile = "Dockerfile"
     platform   = "linux/amd64"
