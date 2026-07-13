@@ -1,7 +1,9 @@
 node_modules
-src/out
 .next
 .DS_Store
 
-.terraform
+*.terraform
 *.lock.hcl
+*.lock.info
+*terraform.tfstate
+*terraform.tfstate.backup

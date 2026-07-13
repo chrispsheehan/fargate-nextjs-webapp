@@ -1,3 +1,35 @@
+resource "aws_ecr_repository" "this" {
+  name = local.ecr_repository_name
+
+  force_delete = true
+
+  image_scanning_configuration {
+    scan_on_push = false
+  }
+}
+
+resource "aws_ecr_repository_policy" "this" {
+  repository = aws_ecr_repository.this.name
+  policy     = data.aws_iam_policy_document.allow_ecr_pull_policy.json
+}
+
+resource "docker_image" "app" {
+  name         = "${aws_ecr_repository.this.repository_url}:${var.project_name}"
+  keep_locally = false
+  build {
+    context    = ".."
+    dockerfile = "Dockerfile"
+    platform   = "linux/amd64"
+    tag        = ["${aws_ecr_repository.this.repository_url}:${var.project_name}"]
+    target     = "runner"
+  }
+}
+
+resource "docker_registry_image" "app" {
+  name          = docker_image.app.name
+  keep_remotely = true
+}
+
 resource "aws_route_table" "rt" {
   vpc_id = data.aws_vpc.vpc.id
 
@@ -92,7 +124,7 @@ resource "random_string" "api_key" {
 }
 
 resource "aws_ssm_parameter" "api_key_ssm" {
-  name  = var.api_key_ssm_param_name
+  name  = local.api_key_ssm_param_name
   type  = "SecureString"
   value = random_string.api_key.result
 }
@@ -118,20 +150,24 @@ resource "aws_ecs_task_definition" "task" {
 resource "aws_security_group" "ecs_sg" {
   vpc_id = data.aws_vpc.vpc.id
   name   = "${var.project_name}-ecs-sg"
+}
 
-  ingress {
-    from_port   = var.container_port
-    to_port     = var.container_port
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
+resource "aws_security_group_rule" "ecs_sg_ingress" {
+  type              = "ingress"
+  from_port         = var.container_port
+  to_port           = var.container_port
+  protocol          = "tcp"
+  cidr_blocks       = ["0.0.0.0/0"]
+  security_group_id = aws_security_group.ecs_sg.id
+}
 
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
+resource "aws_security_group_rule" "ecs_sg_egress" {
+  type              = "egress"
+  from_port         = 0
+  to_port           = 0
+  protocol          = "-1"
+  cidr_blocks       = ["0.0.0.0/0"]
+  security_group_id = aws_security_group.ecs_sg.id
 }
 
 resource "aws_cloudwatch_log_group" "ecs_log_group" {
@@ -174,20 +210,24 @@ resource "aws_ecs_service" "ecs" {
 resource "aws_security_group" "lb_sg" {
   vpc_id = data.aws_vpc.vpc.id
   name   = "${var.project_name}-lb-sg"
+}
 
-  ingress {
-    from_port   = var.load_balancer_port
-    to_port     = var.load_balancer_port
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
+resource "aws_security_group_rule" "lb_sg_ingress" {
+  type              = "ingress"
+  from_port         = var.load_balancer_port
+  to_port           = var.load_balancer_port
+  protocol          = "tcp"
+  cidr_blocks       = ["0.0.0.0/0"]
+  security_group_id = aws_security_group.lb_sg.id
+}
 
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
+resource "aws_security_group_rule" "lb_sg_egress" {
+  type              = "egress"
+  from_port         = 0
+  to_port           = 0
+  protocol          = "-1"
+  cidr_blocks       = ["0.0.0.0/0"]
+  security_group_id = aws_security_group.lb_sg.id
 }
 
 resource "aws_lb" "lb" {

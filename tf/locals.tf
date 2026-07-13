@@ -2,11 +2,19 @@ locals {
   formatted_name         = replace(var.project_name, "-", "_")
   az_count               = min(length(data.aws_availability_zones.azs.names), var.max_az)
   cloudwatch_log_name    = "/ecs/${local.formatted_name}"
-  static_secret_ssm_name = "/${local.formatted_name}/static_secret"
+  ecr_repository_name    = var.project_name
+  api_key_ssm_param_name = "/${local.formatted_name}/api_key"
+  ecr_pull_actions = [
+    "ecr:BatchCheckLayerAvailability",
+    "ecr:BatchGetImage",
+    "ecr:GetDownloadUrlForLayer",
+  ]
+  allowed_account_principals = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"]
+  static_secret_ssm_name     = "/${local.formatted_name}/static_secret"
   container_definitions = jsonencode([
     {
       name   = var.project_name
-      image  = data.aws_ecr_image.latest_image.image_uri
+      image  = docker_registry_image.app.name
       cpu    = var.cpu
       memory = var.memory
       portMappings = [
@@ -44,7 +52,7 @@ locals {
         },
         {
           name  = "API_KEY_SSM_PARAM_NAME"
-          value = var.api_key_ssm_param_name
+          value = local.api_key_ssm_param_name
         },
         {
           name  = "AWS_REGION"
@@ -68,4 +76,3 @@ locals {
     }
   ])
 }
-
