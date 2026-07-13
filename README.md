@@ -1,8 +1,8 @@
-# fargate-nextjs-webapps
+# fargate-nextjs-webapp
 
-New image pushed to ecr upon changes detected in `/src` and subsequently deployed to ecs.
+Next.js app deployed to ECS Fargate with Terraform. The Terraform in `tf/` also builds the image, pushes it to ECR, and updates the ECS task definition.
 
-## run dev locally
+## Local app
 
 ```sh
 npm i
@@ -10,59 +10,53 @@ npm run build
 npm run start
 ```
 
-## overview
+## Layout
 
-`/app` is the frontend (client side) code
-`/pages` is the backend (server side) code
+- `/app` frontend code
+- `/pages` routes and page handlers
+- `/tf` AWS and ECS infrastructure
 
-## env vars
+## Terraform workflow
 
-[reference](https://nextjs.org/docs/pages/building-your-application/configuring/environment-variables#bundling-environment-variables-for-the-browser)
+- Run from `tf/`
+- Requires Terraform `>= 1.0.8`, Docker, and AWS credentials
 
-`AWS_REGION` used to get ssm on server side
-
-`NEXT_PUBLIC_WOODLAND_CREATURE` is exposed to browser
-
-`API_KEY_SSM_PARAM_NAME` key to get value from ssm on refresh
-
-`STATIC_SECRET` secret injected into container on startup
-
-## terraform
-
-Required deployment iam privileges.
-
-```json
-[
-    "dynamodb:*", 
-    "s3:*", 
-    "ecr:*", 
-    "iam:*", 
-    "ecs:*",
-    "ec2:*", 
-    "elasticloadbalancing:*",
-    "ssm:*",
-    "logs:*"
-]
+```sh
+cd tf
+terraform init
+terraform plan
+terraform apply
+terraform destroy
 ```
 
+- `terraform apply` builds the image, creates or updates ECR/ECS resources, and pushes the image
+- State is local: `tf/terraform.tfstate`
+- `aws_ecr_repository.this` uses `force_delete = true`, so `terraform destroy` can remove the repo even if images remain
 
-## ci
+## Build/runtime constraints
 
-Commits to `main` will kick off a deployment.
+- Docker build uses buildx
+- Image platform is `linux/amd64`
+- ECS runtime is `X86_64`
+- Keep those aligned or ECS will fail with `exec format error`
 
-Required github action variables.
-- `AWS_ACCOUNT_ID`
+## Networking
+
+- ECS service ingress on `var.container_port`
+- ECS service egress to `0.0.0.0/0`
+- Load balancer ingress on `var.load_balancer_port`
+- Load balancer egress to `0.0.0.0/0`
+
+## Environment and secrets
+
+Environment:
+
+- `NEXT_PUBLIC_WOODLAND_CREATURE`
+- `API_KEY_SSM_PARAM_NAME`
 - `AWS_REGION`
-- `AWS_ROLE` role with deployment privileges
-- `AWS_ROLE_VALIDATE_ONLY` role with readonly privileges (can be same as `AWS_ROLE`)
+- `HOSTNAME=0.0.0.0`
 
+Secrets:
 
-## gotchas
-
-- health checks failing trigging a rollback. 
-  - issue: ECS will override env vars. `HOSTNAME` is required to enable a container to hit localhost for health checks.
-  - debug: local docker run health check simulation works fine.
-  - fix: 
-    - add install for `curl` in dockerfile
-    - add the `HOSTNAME` env var with value `0.0.0.0` to the ECS task definition
-    - hit `http://0.0.0.0:${container_port}` in the task health check
+- `STATIC_SECRET`
+- API key in SSM at `/${formatted_project_name}/api_key`

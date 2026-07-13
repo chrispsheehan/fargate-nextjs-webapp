@@ -1,5 +1,7 @@
 data "aws_caller_identity" "current" {}
 
+data "aws_ecr_authorization_token" "this" {}
+
 data "aws_vpc" "vpc" {
   default = true
 }
@@ -13,15 +15,6 @@ data "aws_internet_gateway" "igw" {
     name   = "attachment.vpc-id"
     values = [data.aws_vpc.vpc.id]
   }
-}
-
-data "aws_ecr_repository" "ecr" {
-  name = var.project_name
-}
-
-data "aws_ecr_image" "latest_image" {
-  repository_name = var.project_name
-  most_recent     = true
 }
 
 data "aws_iam_policy_document" "assume_role" {
@@ -90,5 +83,17 @@ data "aws_iam_policy_document" "logs_policy" {
       "${aws_cloudwatch_log_group.ecs_log_group.arn}",
       "${aws_cloudwatch_log_group.ecs_log_group.arn}:*"
     ]
+  }
+}
+
+data "aws_iam_policy_document" "allow_ecr_pull_policy" {
+  statement {
+    sid     = "AllowCrossAccountPull"
+    effect  = "Allow"
+    actions = local.ecr_pull_actions
+    principals {
+      type        = "AWS"
+      identifiers = local.allowed_account_principals
+    }
   }
 }

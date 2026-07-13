@@ -1,21 +1,16 @@
-terraform {
-  required_version = ">= 1.0.8"
-  required_providers {
-    aws = {
-      version = ">= 4.15.0"
-      source  = "hashicorp/aws"
+provider "aws" {
+  region = var.region
+  default_tags {
+    tags = {
+      Project = "fargate-nextjs-webapp"
     }
-  }
-
-  backend "s3" {
-    bucket         = "chrispsheehan-fargate-nextjs-webapp-tfstate"
-    key            = "state/terraform.tfstate"
-    region         = "eu-west-2"
-    encrypt        = true
-    dynamodb_table = "chrispsheehan-fargate-nextjs-webapp-tf-lockid"
   }
 }
 
-provider "aws" {
-  region = var.region
+provider "docker" {
+  registry_auth {
+    address  = data.aws_ecr_authorization_token.this.proxy_endpoint
+    username = data.aws_ecr_authorization_token.this.user_name
+    password = data.aws_ecr_authorization_token.this.password
+  }
 }
