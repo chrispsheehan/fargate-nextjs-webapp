@@ -60,11 +60,3 @@ Secrets:
 
 - `STATIC_SECRET`
 - API key in SSM at `/${formatted_project_name}/api_key`
-
-## Health checks
-
-```text
-curl -I http://0.0.0.0:${container_port} || exit 1
-```
-
-`HOSTNAME=0.0.0.0` is set so the ECS health check works inside the container.
